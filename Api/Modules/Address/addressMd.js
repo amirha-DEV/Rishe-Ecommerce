@@ -1,42 +1,9 @@
 import mongoose from "mongoose";
 
-const localizedSchema = new mongoose.Schema(
-  {
-    fa: {
-      type: String,
-      required: [true, "عنوان فارسی الزامی است"],
-      trim: true,
-      minlength: [3, "عنوان فارسی باید حداقل ۳ کاراکتر باشد"],
-      maxlength: [150, "عنوان فارسی نمی‌تواند بیشتر از ۱۵۰ کاراکتر باشد"],
-    },
-    en: {
-      type: String,
-      required: [true, "عنوان انگلیسی الزامی است"],
-      trim: true,
-      minlength: [3, "عنوان انگلیسی باید حداقل ۳ کاراکتر باشد"],
-      maxlength: [150, "عنوان انگلیسی نمی‌تواند بیشتر از ۱۵۰ کاراکتر باشد"],
-    },
-  },
-  { _id: false },
-);
-
-const optionalLocalizedSchema = new mongoose.Schema(
-  {
-    fa: {
-      type: String,
-      trim: true,
-      maxlength: [5000, "متن فارسی نمی‌تواند بیشتر از ۵۰۰۰ کاراکتر باشد"],
-      minlength: [3, "متن فارسی باید حداقل ۳ کاراکتر باشد"],
-    },
-    en: {
-      type: String,
-      trim: true,
-      maxlength: [5000, "متن انگلیسی نمی‌تواند بیشتر از ۵۰۰۰ کاراکتر باشد"],
-      minlength: [3, "متن انگلیسی باید حداقل ۳ کاراکتر باشد"],
-    },
-  },
-  { _id: false },
-);
+import {
+  localizedSchema,
+  optionalLocalizedSchema,
+} from "../../Utils/Schemas/localizedSchema.js";
 
 const addressSchema = new mongoose.Schema(
   {

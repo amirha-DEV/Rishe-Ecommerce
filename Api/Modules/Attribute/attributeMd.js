@@ -1,20 +1,6 @@
 import mongoose from "mongoose";
 
-const localizedSchema = new mongoose.Schema(
-  {
-    fa: {
-      type: String,
-      required: [true, "عنوان فارسی الزامی است."],
-      trim: true,
-    },
-    en: {
-      type: String,
-      required: [true, "عنوان انگلیسی الزامی است."],
-      trim: true,
-    },
-  },
-  { _id: false }
-);
+import { localizedSchema } from "../../Utils/Schemas/localizedSchema.js";
 
 const attributeValueSchema = new mongoose.Schema(
   {
@@ -156,10 +142,7 @@ attributeSchema.pre("validate", function () {
       "ویژگی‌های انتخابی باید حداقل یک مقدار داشته باشند.",
     );
   }
-  if (
-    (this.type === "text" || this.type === "number") &&
-    valuesCount > 0
-  ) {
+  if ((this.type === "text" || this.type === "number") && valuesCount > 0) {
     this.invalidate(
       "values",
       "ویژگی‌های متنی و عددی نباید مقدار از پیش تعریف‌شده داشته باشند.",

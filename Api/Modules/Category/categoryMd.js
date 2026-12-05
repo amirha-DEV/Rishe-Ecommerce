@@ -1,22 +1,8 @@
 import mongoose from "mongoose";
 
-const localizedSchema = new mongoose.Schema(
-  {
-    fa: {
-      type: String,
-      required: [true, "نام فارسی الزامی است."],
-      trim: true,
-      maxlength: [100, "نام فارسی نمی‌تواند بیشتر از 100 کاراکتر باشد."],
-    },
-    en: {
-      type: String,
-      required: [true, "نام انگلیسی الزامی است."],
-      trim: true,
-      maxlength: [100, "نام انگلیسی نمی‌تواند بیشتر از 100 کاراکتر باشد."],
-    },
-  },
-  { _id: false },
-);
+import {
+  localizedSchema,
+} from "../../Utils/Schemas/localizedSchema.js";
 
 const categorySchema = new mongoose.Schema(
   {

@@ -4,7 +4,7 @@ import {
   forgetPassword,
   loginWithOtp,
   loginWithPassword,
-  resendCode,
+  resendCode,       
 } from "./authCn.js";
 import {
   authValidator,

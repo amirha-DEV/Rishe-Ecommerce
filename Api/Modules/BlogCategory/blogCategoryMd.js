@@ -1,42 +1,9 @@
 import mongoose from "mongoose";
 
-const localizedSchema = new mongoose.Schema(
-  {
-    fa: {
-      type: String,
-      required: [true, "نام فارسی الزامی است."],
-      trim: true,
-      minlength: [3, "نام فارسی باید حداقل ۳ کاراکتر باشد."],
-      maxlength: [150, "نام فارسی نمی‌تواند بیشتر از ۱۵۰ کاراکتر باشد."],
-    },
-    en: {
-      type: String,
-      required: [true, "English name is required."],
-      trim: true,
-      minlength: [3, "English name must be at least 3 characters."],
-      maxlength: [150, "English name cannot exceed 150 characters."],
-    },
-  },
-  { _id: false }
-);
-
-const optionalLocalizedSchema = new mongoose.Schema(
-  {
-    fa: {
-      type: String,
-      trim: true,
-      minlength: [3, "توضیحات فارسی باید حداقل ۳ کاراکتر باشد."],
-      maxlength: [5000, "توضیحات فارسی نمی‌تواند بیشتر از ۵۰۰۰ کاراکتر باشد."],
-    },
-    en: {
-      type: String,
-      trim: true,
-      minlength: [3, "English description must be at least 3 characters."],
-      maxlength: [5000, "English description cannot exceed 5000 characters."],
-    },
-  },
-  { _id: false }
-);
+import {
+  localizedSchema,
+  optionalLocalizedSchema,
+} from "../../Utils/Schemas/localizedSchema.js";
 
 const blogCategorySchema = new mongoose.Schema(
   {

@@ -1,25 +1,8 @@
 import mongoose from "mongoose";
 
-const localizedSchema = new mongoose.Schema(
-  {
-    fa: {
-      type: String,
-      required: [true, "عنوان فارسی الزامی است"],
-      trim: true,
-      minlength: [3, "عنوان فارسی باید حداقل ۳ کاراکتر باشد"],
-      maxlength: [150, "عنوان فارسی نمی‌تواند بیشتر از ۱۵۰ کاراکتر باشد"],
-    },
-    en: {
-      type: String,
-      required: [true, "عنوان انگلیسی الزامی است"],
-      trim: true,
-      minlength: [3, "عنوان انگلیسی باید حداقل ۳ کاراکتر باشد"],
-      maxlength: [150, "عنوان انگلیسی نمی‌تواند بیشتر از ۱۵۰ کاراکتر باشد"],
-    },
-  },
-  { _id: false },
-);
-
+import {
+  localizedSchema,
+} from "../../Utils/Schemas/localizedSchema.js";
 const sliderSchema = new mongoose.Schema(
   {
     title: {

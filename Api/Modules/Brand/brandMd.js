@@ -1,24 +1,6 @@
 import mongoose from "mongoose";
+import { localizedSchema } from "../../Utils/Schemas/localizedSchema";
 
-const localizedSchema = new mongoose.Schema(
-  {
-    fa: {
-      type: String,
-      required: [true, "نام فارسی برند الزامی است."],
-      trim: true,
-      maxlength: [100, "نام فارسی برند نمی‌تواند بیشتر از 100 کاراکتر باشد."],
-      minlength: [3, "نام فارسی برند نمی‌تواند کمتر از 3 کاراکتر باشد."],
-    },
-    en: {
-      type: String,
-      required: [true, "English brand name is required."],
-      trim: true,
-      maxlength: [100, "English brand name cannot exceed 100 characters."],
-      minlength: [3, "English brand name cannot be less than 3 characters."],
-    },
-  },
-  { _id: false },
-);
 
 const brandSchema = new mongoose.Schema(
   {

@@ -1,42 +1,8 @@
 import mongoose from "mongoose";
-
-export const localizedSchema = new mongoose.Schema(
-  {
-    fa: {
-      type: String,
-      required: [true, "عنوان فارسی الزامی است"],
-      trim: true,
-      minlength: [3, "عنوان فارسی باید حداقل ۳ کاراکتر باشد"],
-      maxlength: [150, "عنوان فارسی نمی‌تواند بیشتر از ۱۵۰ کاراکتر باشد"],
-    },
-    en: {
-      type: String,
-      required: [true, "English title is required"],
-      trim: true,
-      minlength: [3, "English title must be at least 3 characters"],
-      maxlength: [150, "English title cannot exceed 150 characters"],
-    },
-  },
-  { _id: false },
-);
-
-const optionalLocalizedSchema = new mongoose.Schema(
-  {
-    fa: {
-      type: String,
-      trim: true,
-      maxlength: [5000, "متن فارسی نمی‌تواند بیشتر از ۵۰۰۰ کاراکتر باشد"],
-      minlength: [3, "متن فارسی باید حداقل ۳ کاراکتر باشد"],
-    },
-    en: {
-      type: String,
-      trim: true,
-      maxlength: [5000, "English text cannot exceed 5000 characters"],
-      minlength: [3, "English text must be at least 3 characters"],
-    },
-  },
-  { _id: false },
-);
+import {
+  localizedSchema,
+  optionalLocalizedSchema,
+} from "../../Utils/Schemas/localizedSchema.js";
 
 const productSchema = new mongoose.Schema(
   {
@@ -90,11 +56,12 @@ const productSchema = new mongoose.Schema(
     },
     description: {
       type: optionalLocalizedSchema,
-      default: "",
+      default: () => ({}),
     },
+
     details: {
       type: optionalLocalizedSchema,
-      default: "",
+      default: () => ({}),
     },
     slug: {
       fa: {

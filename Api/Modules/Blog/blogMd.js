@@ -1,36 +1,9 @@
 import mongoose from "mongoose";
 
-const localizedSchema = new mongoose.Schema(
-  {
-    fa: {
-      type: String,
-      trim: true,
-      required: [true, "مقدار فارسی الزامی است."],
-    },
-    en: {
-      type: String,
-      trim: true,
-      required: [true, "مقدار انگلیسی الزامی است."],
-    },
-  },
-  { _id: false }
-);
-
-const optionalLocalizedSchema = new mongoose.Schema(
-  {
-    fa: {
-      type: String,
-      trim: true,
-      default: "",
-    },
-    en: {
-      type: String,
-      trim: true,
-      default: "",
-    },
-  },
-  { _id: false }
-);
+import {
+  localizedSchema,
+  optionalLocalizedSchema,
+} from "../../Utils/Schemas/localizedSchema.js";
 
 const seoSchema = new mongoose.Schema(
   {
@@ -52,7 +25,7 @@ const seoSchema = new mongoose.Schema(
       default: "",
     },
   },
-  { _id: false }
+  { _id: false },
 );
 
 const blogSchema = new mongoose.Schema(
@@ -113,7 +86,7 @@ const blogSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
 blogSchema.index({ "slug.fa": 1 }, { unique: true });
