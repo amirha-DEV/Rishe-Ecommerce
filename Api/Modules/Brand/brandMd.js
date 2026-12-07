@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { localizedSchema } from "../../Utils/Schemas/localizedSchema";
+import { localizedSchema } from "../../Utils/Schemas/localizedSchema.js";
 
 
 const brandSchema = new mongoose.Schema(

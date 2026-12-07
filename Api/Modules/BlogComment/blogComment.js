@@ -14,7 +14,7 @@ import {
   blogIdValidator,
   createBlogCommentValidator,
   replyBlogCommentValidator,
-} from "./blogCommentVr.js";
+} from "./blogCommentValidator.js";
 
 const blogCommentRouter = Router();
 blogCommentRouter

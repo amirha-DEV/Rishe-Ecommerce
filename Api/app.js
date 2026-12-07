@@ -23,6 +23,9 @@ import productVariantRouter from "./Modules/ProductVariant/productVariant.js";
 import blogCategoryRouter from "./Modules/BlogCategory/blogCategory.js";
 import blogRouter from "./Modules/Blog/blog.js";
 import blogCommentRouter from "./Modules/BlogComment/blogComment.js";
+import cartRouter from "./Modules/Cart/cart.js";
+import orderRouter from "./Modules/Order/order.js";
+import paymentRouter from "./Modules/Paymant/payment.js";
 
 const __filename = fileURLToPath(import.meta.url);
 export const __dirname = path.dirname(__filename);
@@ -49,6 +52,9 @@ app.use("/api/product-variants", productVariantRouter);
 app.use("/api/blog-categories", blogCategoryRouter);
 app.use("/api/blogs", blogRouter);
 app.use("/api/blog-comments", blogCommentRouter);
+app.use("/api/cart", isLogin, cartRouter);
+app.use("/api/orders", orderRouter);
+app.use("/api/payments", paymentRouter);
 
 app.use((req, res, next) => {
   return res.status(404).json({

@@ -67,7 +67,7 @@ export async function createPayment(amount, description, orderId) {
     amount: validateAmount(amount),
     currency: process.env.ZARINPAL_CURRENCY || "IRT",
     description,
-    callback_url: `${serverUrl}/api/bookings/verify-payment`,
+    callback_url: `${serverUrl}/api/orders/verify-payment`,
     metadata: {
       order_id: String(orderId),
     },
