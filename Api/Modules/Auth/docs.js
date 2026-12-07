@@ -29,11 +29,11 @@
  *         phoneNumber:
  *           type: string
  *           pattern: '^09\d{9}$'
- *           example: "09123456789"
+ *           example: "09011699765"
  *         password:
  *           type: string
  *           format: password
- *           example: "Password123"
+ *           example: "Amirha807"
  *
  *     LoginOtpRequest:
  *       type: object
