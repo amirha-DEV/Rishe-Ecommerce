@@ -27,6 +27,7 @@ import cartRouter from "./Modules/Cart/cart.js";
 import orderRouter from "./Modules/Order/order.js";
 import paymentRouter from "./Modules/Paymant/payment.js";
 import shippingRouter from "./Modules/Shipping/shipping.js";
+import conversationRouter from "./Modules/Conversation/conversation.js";
 
 const __filename = fileURLToPath(import.meta.url);
 export const __dirname = path.dirname(__filename);
@@ -57,6 +58,7 @@ app.use("/api/cart", isLogin, cartRouter);
 app.use("/api/orders", orderRouter);
 app.use("/api/payments", paymentRouter);
 app.use("/api/shippings", shippingRouter);
+app.use("/api/conversation", conversationRouter);
 
 app.use((req, res, next) => {
   return res.status(404).json({

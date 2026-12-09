@@ -1,14 +1,15 @@
 import mongoose from "mongoose";
+import { localizedSchema, optionalLocalizedSchema } from "../../Utils/Schemas/localizedSchema.js";
 
 const shippingMethodSchema = new mongoose.Schema(
   {
     title: {
-      type: String,
+      type: localizedSchema,
       required: true,
       trim: true,
     },
     description: {
-      type: String,
+      type: optionalLocalizedSchema,
       default: "",
       trim: true,
     },

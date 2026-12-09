@@ -102,6 +102,9 @@ export const removeMethod = catchAsync(async (req, res, next) => {
   });
 });
 
+
+
+
 // Creaye
 export const create = catchAsync(async (req, res, next) => {
   const { orderId, shippingMethodId } = req.body;
