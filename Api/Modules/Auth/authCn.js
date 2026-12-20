@@ -126,3 +126,4 @@ export const forgetPassword = catchAsync(async (req, res, next) => {
     message: "password changed successfully",
   });
 });
+

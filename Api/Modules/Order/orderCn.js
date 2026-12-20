@@ -3,7 +3,6 @@ import Cart from "../Cart/cartMd.js";
 import Address from "../Address/addressMd.js";
 import Discount from "../Discount/discountMd.js";
 import ProductVariant from "../ProductVariant/productVariantMd.js";
-
 import { validateCode } from "../Discount/discountCn.js";
 
 import ApiFeatures, { catchAsync, HandleERROR } from "vanta-api";
@@ -14,7 +13,7 @@ import {
   ZARINPAL,
 } from "../../Services/zarinpalService.js";
 import Payment from "../Paymant/paymentMd.js";
-
+import { createNotification } from "../Notification/notificationService.js";
 
 // Get All Orders
 export const getAll = catchAsync(async (req, res, next) => {
@@ -435,6 +434,26 @@ export const payment = catchAsync(async (req, res, next) => {
   order.authority = authority;
   await order.save();
 
+  // Create Order Notification
+  try {
+    await createNotification({
+      recipientId: userId,
+      type: "order_created",
+      title: {
+        fa: "ثبت سفارش",
+        en: "Order Created",
+      },
+      message: {
+        fa: "سفارش شما با موفقیت ثبت شد و در انتظار پرداخت است.",
+        en: "Your order has been created successfully and is waiting for payment.",
+      },
+      relatedId: order._id,
+      relatedModel: "Order",
+    });
+  } catch (error) {
+    console.error("Order notification error:", error.message);
+  }
+
   return res.status(201).json({
     success: true,
     message: "سفارش با موفقیت ایجاد شد.",
@@ -466,6 +485,7 @@ export const bankCallBack = catchAsync(async (req, res, next) => {
 
   if (!order) return res.redirect(failedUrl);
 
+  // Check if payment is already completed
   if (payment.status === "paid" && order.paymentStatus === "paid") {
     return res.redirect(successUrl);
   }
@@ -478,6 +498,7 @@ export const bankCallBack = catchAsync(async (req, res, next) => {
     return res.redirect(failedUrl);
   }
 
+  // Check gateway status
   if (Status !== "OK") {
     await Payment.findOneAndUpdate(
       { _id: payment._id, status: "pending" },
@@ -515,10 +536,13 @@ export const bankCallBack = catchAsync(async (req, res, next) => {
   const decrementedVariants = [];
 
   try {
+    // Verify payment with Zarinpal
     const verify = await verifyPayment({
       amount: claimedPayment.amount,
       authority: claimedPayment.authority,
     });
+
+    console.log("ZARINPAL VERIFY RESPONSE:", verify);
 
     if (![100, 101].includes(verify?.data?.code)) {
       claimedPayment.status = "failed";
@@ -591,6 +615,26 @@ export const bankCallBack = catchAsync(async (req, res, next) => {
     claimedPayment.errorMessage = "";
 
     await claimedPayment.save();
+
+    // Send payment success notification
+    try {
+      await createNotification({
+        recipientId: order.userId,
+        type: "payment_success",
+        title: {
+          fa: "پرداخت موفق",
+          en: "Payment Successful",
+        },
+        message: {
+          fa: "پرداخت سفارش شما با موفقیت انجام شد.",
+          en: "Your order payment was successful.",
+        },
+        relatedId: order._id,
+        relatedModel: "Order",
+      });
+    } catch (error) {
+      console.error("Payment success notification error:", error.message);
+    }
 
     // Register discount usage
     if (order.discountId) {
@@ -828,6 +872,26 @@ export const checkPayment = catchAsync(async (req, res, next) => {
 
     await claimedPayment.save();
 
+    // Send payment success notification
+    try {
+      await createNotification({
+        recipientId: order.userId,
+        type: "payment_success",
+        title: {
+          fa: "پرداخت موفق",
+          en: "Payment Successful",
+        },
+        message: {
+          fa: "پرداخت سفارش شما با موفقیت انجام شد.",
+          en: "Your order payment was successful.",
+        },
+        relatedId: order._id,
+        relatedModel: "Order",
+      });
+    } catch (error) {
+      console.error("Payment success notification error:", error.message);
+    }
+
     // Register discount usage
     if (order.discountId) {
       try {
@@ -947,7 +1011,10 @@ export const cronJobPayment = async () => {
         const order = await Order.findById(claimedPayment.orderId);
 
         if (!order) {
-          claimedPayment.errorMessage = "Payment succeeded but order not found.";
+          claimedPayment.status = "failed";
+          claimedPayment.errorMessage =
+            "Payment succeeded but order not found.";
+
           await claimedPayment.save();
           continue;
         }
@@ -962,8 +1029,10 @@ export const cronJobPayment = async () => {
 
             await claimedPayment.save();
           } else {
+            claimedPayment.status = "failed";
             claimedPayment.errorMessage =
               "Payment succeeded but order cannot be processed.";
+
             await claimedPayment.save();
           }
 
@@ -1028,6 +1097,29 @@ export const cronJobPayment = async () => {
 
         await claimedPayment.save();
 
+        // Send payment success notification
+        try {
+          await createNotification({
+            recipientId: order.userId,
+            type: "payment_success",
+            title: {
+              fa: "پرداخت موفق",
+              en: "Payment Successful",
+            },
+            message: {
+              fa: "پرداخت سفارش شما با موفقیت انجام شد.",
+              en: "Your order payment was successful.",
+            },
+            relatedId: order._id,
+            relatedModel: "Order",
+          });
+        } catch (error) {
+          console.error(
+            "Payment success notification error:",
+            error.message,
+          );
+        }
+
         // Register discount usage
         if (order.discountId) {
           try {
@@ -1037,8 +1129,7 @@ export const cronJobPayment = async () => {
               discount.usedCount += 1;
 
               const userUsage = discount.userUsage.find(
-                (item) =>
-                  item.userId.toString() === order.userId.toString(),
+                (item) => item.userId.toString() === order.userId.toString(),
               );
 
               if (userUsage) {
@@ -1073,9 +1164,10 @@ export const cronJobPayment = async () => {
             );
           }
 
-          // Retry payment in the next cron execution
           if (currentOrder) {
             claimedPayment.status = "pending";
+          } else {
+            claimedPayment.status = "failed";
           }
         } else {
           claimedPayment.status = "paid";
@@ -1092,3 +1184,4 @@ export const cronJobPayment = async () => {
     console.error("Payment cron job error:", error.message);
   }
 };
+
