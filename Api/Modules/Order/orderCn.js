@@ -15,6 +15,32 @@ import {
 import Payment from "../Paymant/paymentMd.js";
 import { createNotification } from "../Notification/notificationService.js";
 
+// Add Order Status History
+const addOrderStatusHistory = (
+  order,
+  newStatus,
+  changedBy = null,
+  changedByRole = "system",
+  note = "",
+) => {
+  if (order.status === newStatus) return false;
+
+  const previousStatus = order.status;
+
+  order.status = newStatus;
+
+  order.statusHistory.push({
+    from: previousStatus,
+    to: newStatus,
+    changedBy,
+    changedByRole,
+    changedAt: new Date(),
+    note,
+  });
+
+  return true;
+};
+
 // Get All Orders
 export const getAll = catchAsync(async (req, res, next) => {
   const features = new ApiFeatures(Order, req.query, req.role)
@@ -85,10 +111,6 @@ export const update = catchAsync(async (req, res, next) => {
 
   const allowedFields = {};
 
-  if (otherData.status !== undefined) {
-    allowedFields.status = otherData.status;
-  }
-
   if (otherData.trackingCode !== undefined) {
     allowedFields.trackingCode = otherData.trackingCode;
   }
@@ -97,22 +119,32 @@ export const update = catchAsync(async (req, res, next) => {
     allowedFields.cancellationReason = otherData.cancellationReason;
   }
 
-  if (Object.keys(allowedFields).length === 0) {
-    return next(new HandleERROR("فیلدی برای به‌روزرسانی ارسال نشده است.", 400));
-  }
-
-  const order = await Order.findByIdAndUpdate(
-    req.params.id,
-    { $set: allowedFields },
-    {
-      new: true,
-      runValidators: true,
-    },
-  );
+  const order = await Order.findById(req.params.id);
 
   if (!order) {
     return next(new HandleERROR("سفارش موردنظر پیدا نشد.", 404));
   }
+
+  if (otherData.status !== undefined) {
+    addOrderStatusHistory(
+      order,
+      otherData.status,
+      req.userId,
+      req.role,
+      otherData.cancellationReason || "Order status updated by admin",
+    );
+  }
+
+  Object.assign(order, allowedFields);
+
+  if (
+    otherData.status === undefined &&
+    Object.keys(allowedFields).length === 0
+  ) {
+    return next(new HandleERROR("فیلدی برای به‌روزرسانی ارسال نشده است.", 400));
+  }
+
+  await order.save();
 
   return res.status(200).json({
     success: true,
@@ -120,12 +152,12 @@ export const update = catchAsync(async (req, res, next) => {
     message: "سفارش با موفقیت به‌روزرسانی شد.",
   });
 });
-
 // Payment
 export const payment = catchAsync(async (req, res, next) => {
   const { code = null, addressId } = req.body;
   const userId = req.userId;
 
+  // Validate Address
   if (!addressId) {
     return next(new HandleERROR("آدرس الزامی است.", 400));
   }
@@ -139,6 +171,7 @@ export const payment = catchAsync(async (req, res, next) => {
     return next(new HandleERROR("آدرس موردنظر پیدا نشد.", 404));
   }
 
+  // Get Cart
   const cart = await Cart.findOne({ userId }).populate([
     {
       path: "items.productId",
@@ -166,8 +199,10 @@ export const payment = catchAsync(async (req, res, next) => {
     return next(new HandleERROR("سبد خرید شما خالی است.", 400));
   }
 
+  // Validate Cart Items
   let change = false;
   let totalPrice = 0;
+
   const validItems = [];
 
   for (const item of cart.items) {
@@ -199,7 +234,9 @@ export const payment = catchAsync(async (req, res, next) => {
     }
 
     if (!Number.isFinite(variant.price) || variant.price < 0) {
-      return next(new HandleERROR("قیمت یکی از محصولات معتبر نیست.", 400));
+      return next(
+        new HandleERROR("قیمت یکی از محصولات معتبر نیست.", 400),
+      );
     }
 
     totalPrice += quantity * variant.price;
@@ -215,6 +252,7 @@ export const payment = catchAsync(async (req, res, next) => {
     });
   }
 
+  // Update Cart If Changed
   if (
     change ||
     cart.totalPrice !== totalPrice ||
@@ -233,6 +271,7 @@ export const payment = catchAsync(async (req, res, next) => {
     });
   }
 
+  // Validate Discount
   let discount = null;
   let discountAmount = 0;
 
@@ -262,13 +301,19 @@ export const payment = catchAsync(async (req, res, next) => {
     if (discount.type === "fixed") {
       discountAmount = Math.min(discount.value, totalPrice);
     } else if (discount.type === "percentage") {
-      discountAmount = Math.round(totalPrice * (discount.value / 100));
+      discountAmount = Math.round(
+        totalPrice * (discount.value / 100),
+      );
     }
   }
 
+  // Calculate Final Price
   const shippingCost = 0;
 
-  const finalPrice = Math.max(0, totalPrice - discountAmount + shippingCost);
+  const finalPrice = Math.max(
+    0,
+    totalPrice - discountAmount + shippingCost,
+  );
 
   // Zarinpal requires an integer amount of at least 1000
   if (!Number.isSafeInteger(finalPrice) || finalPrice < 1000) {
@@ -280,6 +325,7 @@ export const payment = catchAsync(async (req, res, next) => {
     );
   }
 
+  // Create Order Items Snapshot
   const orderItems = cart.items.map((item) => {
     const product = item.productId;
     const variant = item.productVariantId;
@@ -293,12 +339,14 @@ export const payment = catchAsync(async (req, res, next) => {
 
       variantSnapshot: {
         attributes: (variant.attributes || []).map((attribute) => ({
-          attributeId: attribute.attributeId?._id || attribute.attributeId,
+          attributeId:
+            attribute.attributeId?._id || attribute.attributeId,
           valueId: attribute.valueId,
         })),
 
         details: (variant.details || []).map((detail) => ({
-          attributeId: detail.attributeId?._id || detail.attributeId,
+          attributeId:
+            detail.attributeId?._id || detail.attributeId,
           value: detail.value,
         })),
 
@@ -317,21 +365,34 @@ export const payment = catchAsync(async (req, res, next) => {
     };
   });
 
+  // Generate Order Number
+  const orderNumber = `RS-${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2, 8)
+    .toUpperCase()}`;
+
   // Create Order
   const order = await Order.create({
+    orderNumber,
     userId,
     items: orderItems,
 
     shippingAddress: {
-      title: address.title,
+      title: address.title || "",
       description: address.description,
-      city: address.city,
       province: address.province,
+      city: address.city,
       postalCode: address.postalCode,
-      receiverFullName: address.receiverFullName,
-      receiverPhoneNumber: address.receiverPhoneNumber,
-      lat: address.lat,
-      lng: address.lng,
+
+      // Map Address fields to Order Schema fields
+      receiverName:
+        address.receiverFullName || address.receiverName,
+
+      receiverPhone:
+        address.receiverPhoneNumber || address.receiverPhone,
+
+      latitude: address.lat ?? address.latitude ?? null,
+      longitude: address.lng ?? address.longitude ?? null,
     },
 
     totalPrice,
@@ -342,6 +403,18 @@ export const payment = catchAsync(async (req, res, next) => {
     finalPrice,
 
     status: "pending",
+
+    statusHistory: [
+      {
+        from: null,
+        to: "pending",
+        changedBy: userId,
+        changedByRole: "user",
+        changedAt: new Date(),
+        note: "Order created",
+      },
+    ],
+
     paymentStatus: "pending",
   });
 
@@ -369,7 +442,7 @@ export const payment = catchAsync(async (req, res, next) => {
     throw error;
   }
 
-  // Request payment gateway
+  // Request Payment Gateway
   let createBankGateway;
 
   try {
@@ -386,13 +459,13 @@ export const payment = catchAsync(async (req, res, next) => {
 
     await payment.save();
 
-    // Keep Payment and Order pending because the gateway
-    // request outcome may be unknown.
     throw error;
   }
 
+  // Check Gateway Response
   if (createBankGateway?.data?.code !== 100) {
     payment.status = "failed";
+
     payment.errorMessage =
       createBankGateway?.data?.message ||
       "Zarinpal could not create the payment request.";
@@ -401,7 +474,9 @@ export const payment = catchAsync(async (req, res, next) => {
 
     return res.status(502).json({
       success: false,
-      message: createBankGateway?.data?.message || "درگاه بانکی پاسخگو نیست.",
+      message:
+        createBankGateway?.data?.message ||
+        "درگاه بانکی پاسخگو نیست.",
       data: {
         orderId: order._id,
         paymentId: payment._id,
@@ -412,7 +487,8 @@ export const payment = catchAsync(async (req, res, next) => {
   const authority = createBankGateway.data.authority;
 
   if (!authority) {
-    payment.errorMessage = "Zarinpal returned success without an authority.";
+    payment.errorMessage =
+      "Zarinpal returned success without an authority.";
 
     await payment.save();
 
@@ -426,11 +502,11 @@ export const payment = catchAsync(async (req, res, next) => {
     });
   }
 
-  // Save authority in Payment first
+  // Save Authority in Payment
   payment.authority = authority;
   await payment.save();
 
-  // Keep authority in Order for compatibility
+  // Save Authority in Order
   order.authority = authority;
   await order.save();
 
@@ -439,14 +515,17 @@ export const payment = catchAsync(async (req, res, next) => {
     await createNotification({
       recipientId: userId,
       type: "order_created",
+
       title: {
         fa: "ثبت سفارش",
         en: "Order Created",
       },
+
       message: {
         fa: "سفارش شما با موفقیت ثبت شد و در انتظار پرداخت است.",
         en: "Your order has been created successfully and is waiting for payment.",
       },
+
       relatedId: order._id,
       relatedModel: "Order",
     });
@@ -454,9 +533,11 @@ export const payment = catchAsync(async (req, res, next) => {
     console.error("Order notification error:", error.message);
   }
 
+  // Response
   return res.status(201).json({
     success: true,
     message: "سفارش با موفقیت ایجاد شد.",
+
     data: {
       orderId: order._id,
       paymentId: payment._id,
@@ -587,20 +668,36 @@ export const bankCallBack = catchAsync(async (req, res, next) => {
 
     const refId = String(verify.data.ref_id);
 
-    // Update order
+    // Update order and register status history
+    const orderUpdate = {
+      $set: {
+        paymentStatus: "paid",
+        paymentId: claimedPayment._id,
+        refId,
+      },
+    };
+
+    if (order.status !== "confirmed") {
+      orderUpdate.$set.status = "confirmed";
+
+      orderUpdate.$push = {
+        statusHistory: {
+          from: order.status,
+          to: "confirmed",
+          changedBy: null,
+          changedByRole: "system",
+          changedAt: new Date(),
+          note: "Payment successfully verified",
+        },
+      };
+    }
+
     const updatedOrder = await Order.findOneAndUpdate(
       {
         _id: order._id,
         paymentStatus: "pending",
       },
-      {
-        $set: {
-          paymentStatus: "paid",
-          status: "confirmed",
-          paymentId: claimedPayment._id,
-          refId,
-        },
-      },
+      orderUpdate,
       { new: true },
     );
 
@@ -759,7 +856,7 @@ export const checkPayment = catchAsync(async (req, res, next) => {
     });
   }
 
-  // Claim payment
+  // Claim payment to prevent duplicate processing
   const claimedPayment = await Payment.findOneAndUpdate(
     {
       _id: payment._id,
@@ -791,6 +888,7 @@ export const checkPayment = catchAsync(async (req, res, next) => {
   const decrementedVariants = [];
 
   try {
+    // Verify payment with Zarinpal
     const verify = await verifyPayment({
       amount: claimedPayment.amount,
       authority: claimedPayment.authority,
@@ -843,20 +941,36 @@ export const checkPayment = catchAsync(async (req, res, next) => {
 
     const refId = String(verify.data.ref_id);
 
-    // Update order
+    // Update order and register status history
+    const orderUpdate = {
+      $set: {
+        paymentStatus: "paid",
+        paymentId: claimedPayment._id,
+        refId,
+      },
+    };
+
+    if (order.status !== "confirmed") {
+      orderUpdate.$set.status = "confirmed";
+
+      orderUpdate.$push = {
+        statusHistory: {
+          from: order.status,
+          to: "confirmed",
+          changedBy: null,
+          changedByRole: "system",
+          changedAt: new Date(),
+          note: "Payment successfully verified",
+        },
+      };
+    }
+
     const updatedOrder = await Order.findOneAndUpdate(
       {
         _id: order._id,
         paymentStatus: "pending",
       },
-      {
-        $set: {
-          paymentStatus: "paid",
-          status: "confirmed",
-          paymentId: claimedPayment._id,
-          refId,
-        },
-      },
+      orderUpdate,
       { new: true },
     );
 
@@ -965,7 +1079,6 @@ export const checkPayment = catchAsync(async (req, res, next) => {
     });
   }
 });
-
 // Cron Job Payment
 export const cronJobPayment = async () => {
   try {
@@ -1068,20 +1181,36 @@ export const cronJobPayment = async () => {
 
         const refId = String(verify.data.ref_id);
 
-        // Update order
+        // Update order and save status history
+        const orderUpdate = {
+          $set: {
+            paymentStatus: "paid",
+            paymentId: claimedPayment._id,
+            refId,
+          },
+        };
+
+        if (order.status !== "confirmed") {
+          orderUpdate.$set.status = "confirmed";
+
+          orderUpdate.$push = {
+            statusHistory: {
+              from: order.status,
+              to: "confirmed",
+              changedBy: null,
+              changedByRole: "system",
+              changedAt: new Date(),
+              note: "Payment successfully verified by cron job",
+            },
+          };
+        }
+
         const updatedOrder = await Order.findOneAndUpdate(
           {
             _id: order._id,
             paymentStatus: "pending",
           },
-          {
-            $set: {
-              paymentStatus: "paid",
-              status: "confirmed",
-              paymentId: claimedPayment._id,
-              refId,
-            },
-          },
+          orderUpdate,
           { new: true },
         );
 
@@ -1129,7 +1258,8 @@ export const cronJobPayment = async () => {
               discount.usedCount += 1;
 
               const userUsage = discount.userUsage.find(
-                (item) => item.userId.toString() === order.userId.toString(),
+                (item) =>
+                  item.userId.toString() === order.userId.toString(),
               );
 
               if (userUsage) {
@@ -1144,7 +1274,10 @@ export const cronJobPayment = async () => {
               await discount.save();
             }
           } catch (error) {
-            console.error("Discount usage error:", error.message);
+            console.error(
+              "Discount usage error:",
+              error.message,
+            );
           }
         }
       } catch (error) {
@@ -1184,4 +1317,3 @@ export const cronJobPayment = async () => {
     console.error("Payment cron job error:", error.message);
   }
 };
-

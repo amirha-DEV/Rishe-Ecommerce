@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 
+// Order Item Schema
 const orderItemSchema = new mongoose.Schema(
   {
     productId: {
@@ -26,7 +27,7 @@ const orderItemSchema = new mongoose.Schema(
 
     variantSnapshot: {
       type: mongoose.Schema.Types.Mixed,
-      default: {},
+      required: true,
     },
 
     categoryIds: [
@@ -45,50 +46,45 @@ const orderItemSchema = new mongoose.Schema(
     quantity: {
       type: Number,
       required: true,
-      min: [1, "تعداد محصول باید حداقل یک باشد"],
-      validate: {
-        validator: Number.isInteger,
-        message: "تعداد محصول باید عدد صحیح باشد",
-      },
+      min: 1,
     },
 
     unitPrice: {
       type: Number,
       required: true,
-      min: [0, "قیمت محصول نمی‌تواند منفی باشد"],
+      min: 0,
     },
 
     totalPrice: {
       type: Number,
       required: true,
-      min: [0, "قیمت کل محصول نمی‌تواند منفی باشد"],
+      min: 0,
     },
   },
   { _id: false },
 );
 
+// Shipping Address Snapshot Schema
 const orderAddressSchema = new mongoose.Schema(
   {
     title: {
-      type: mongoose.Schema.Types.Mixed,
-      required: true,
+      type: String,
+      default: "",
     },
 
     description: {
-      type: mongoose.Schema.Types.Mixed,
-      default: null,
-    },
-
-    city: {
       type: String,
       required: true,
-      trim: true,
     },
 
     province: {
       type: String,
       required: true,
-      trim: true,
+    },
+
+    city: {
+      type: String,
+      required: true,
     },
 
     postalCode: {
@@ -96,58 +92,103 @@ const orderAddressSchema = new mongoose.Schema(
       required: true,
     },
 
-    receiverFullName: {
+    receiverName: {
       type: String,
       required: true,
-      trim: true,
     },
 
-    receiverPhoneNumber: {
+    receiverPhone: {
       type: String,
       required: true,
-      trim: true,
     },
 
-    lat: {
+    latitude: {
       type: Number,
-      required: true,
+      default: null,
     },
 
-    lng: {
+    longitude: {
       type: Number,
-      required: true,
+      default: null,
     },
   },
   { _id: false },
 );
 
+// Order Status History Schema
+const orderStatusHistorySchema = new mongoose.Schema(
+  {
+    from: {
+      type: String,
+      enum: [
+        "pending",
+        "confirmed",
+        "processing",
+        "shipped",
+        "delivered",
+        "cancelled",
+        null,
+      ],
+      default: null,
+    },
+
+    to: {
+      type: String,
+      enum: [
+        "pending",
+        "confirmed",
+        "processing",
+        "shipped",
+        "delivered",
+        "cancelled",
+      ],
+      required: true,
+    },
+
+    changedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+
+    changedByRole: {
+      type: String,
+      enum: ["user", "admin", "superAdmin", "system"],
+      default: "system",
+    },
+
+    changedAt: {
+      type: Date,
+      default: Date.now,
+    },
+
+    note: {
+      type: String,
+      default: "",
+      maxlength: 500,
+    },
+  },
+  { _id: false },
+);
+
+// Order Schema
 const orderSchema = new mongoose.Schema(
   {
     orderNumber: {
       type: String,
-      unique: true,
       required: true,
-      default: () =>
-        `ORD-${new mongoose.Types.ObjectId()
-          .toString()
-          .slice(-8)
-          .toUpperCase()}`,
+      unique: true,
     },
 
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
-      index: true,
     },
 
     items: {
       type: [orderItemSchema],
       required: true,
-      validate: {
-        validator: (items) => items.length > 0,
-        message: "سفارش باید حداقل شامل یک محصول باشد",
-      },
     },
 
     shippingAddress: {
@@ -188,7 +229,6 @@ const orderSchema = new mongoose.Schema(
     discountCode: {
       type: String,
       default: null,
-      trim: true,
     },
 
     status: {
@@ -202,6 +242,11 @@ const orderSchema = new mongoose.Schema(
         "cancelled",
       ],
       default: "pending",
+    },
+
+    statusHistory: {
+      type: [orderStatusHistorySchema],
+      default: [],
     },
 
     paymentStatus: {
@@ -219,32 +264,33 @@ const orderSchema = new mongoose.Schema(
     authority: {
       type: String,
       default: null,
-      index: true,
     },
 
     refId: {
       type: String,
-      default: "",
+      default: null,
     },
 
     trackingCode: {
       type: String,
-      default: "",
-      trim: true,
+      default: null,
     },
 
     cancellationReason: {
       type: String,
-      default: "",
-      trim: true,
+      default: null,
     },
   },
-  { timestamps: true },
+  {
+    timestamps: true,
+  },
 );
 
+// Indexes
 orderSchema.index({ userId: 1, createdAt: -1 });
 orderSchema.index({ status: 1 });
 
+// Model
 const Order = mongoose.model("Order", orderSchema);
 
 export default Order;

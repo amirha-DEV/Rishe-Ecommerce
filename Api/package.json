@@ -11,6 +11,7 @@
     "start": "node server.js"
   },
   "dependencies": {
+    "accept-language": "^3.0.20",
     "bcryptjs": "^3.0.3",
     "content-disposition": "^1.1.0",
     "content-type": "^3.1.1",

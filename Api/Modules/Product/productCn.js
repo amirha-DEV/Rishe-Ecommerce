@@ -1,20 +1,54 @@
+
 import ApiFeatures, { catchAsync, HandleERROR } from "vanta-api";
 import Product from "./productMd.js";
 import Attribute from "../Attribute/attributeMd.js";
 import ProductVariant from "../ProductVariant/productVariantMd.js";
+import { getUsdRate } from "../Currency/currencyService.js";
 import "../Category/categoryMd.js";
 import "../Brand/brandMd.js";
 import "../Seo/seoMd.js";
 import fs from "fs";
 import { __dirname } from "../../app.js";
 
+// پیام متناسب با زبان درخواست
 const getMessage = (req, fa, en) => {
-  const language = (req.headers["accept-language"] || "fa")
-    .split(",")[0]
-    .split("-")[0]
-    .toLowerCase();
+  return req.language === "en" ? en : fa;
+};
 
-  return language === "en" ? en : fa;
+// تبدیل قیمت تنوع محصول
+const formatVariantPrice = (price, language, currency = null) => {
+  if (language === "fa") {
+    return {
+      displayPrice: price / 10,
+      currency: "TOMAN",
+    };
+  }
+
+  if (!currency || !currency.rateToman) {
+    throw new HandleERROR("USD exchange rate is not available.", 503);
+  }
+
+  return {
+    displayPrice: Number(
+      (price / (currency.rateToman * 10)).toFixed(2),
+    ),
+    currency: "USD",
+  };
+};
+
+// دریافت نرخ ارز در صورت نیاز
+const getCurrency = async (req) => {
+  if (req.language === "fa") {
+    return null;
+  }
+
+  const currency = await getUsdRate();
+
+  if (!currency || !currency.rateToman) {
+    throw new HandleERROR("USD exchange rate is not available.", 503);
+  }
+
+  return currency;
 };
 
 // بررسی وجود ویژگی‌های انتخاب‌شده و فعال بودن آن‌ها
@@ -22,33 +56,36 @@ const validateActiveAttributes = async (attributeIds) => {
   if (!Array.isArray(attributeIds)) {
     return false;
   }
+
   const uniqueIds = new Set(attributeIds.map(String));
+
   if (uniqueIds.size !== attributeIds.length) {
     return false;
   }
+
   if (attributeIds.length === 0) {
     return true;
   }
+
   const activeAttributesCount = await Attribute.countDocuments({
     _id: { $in: attributeIds },
     isActive: true,
   });
+
   return activeAttributesCount === attributeIds.length;
 };
 
 // بررسی استفاده شدن ویژگی‌های حذف‌شده در تنوع‌های محصول
 const validateUsedAttributes = async (productId, attributeIds) => {
   const [variantAttributeIds, variantDetailIds] = await Promise.all([
-    ProductVariant.distinct("attributes.attributeId", {
-      productId,
-    }),
-    ProductVariant.distinct("details.attributeId", {
-      productId,
-    }),
+    ProductVariant.distinct("attributes.attributeId", { productId }),
+    ProductVariant.distinct("details.attributeId", { productId }),
   ]);
+
   const usedAttributeIds = new Set(
     [...variantAttributeIds, ...variantDetailIds].map(String),
   );
+
   const nextAttributeIds = new Set(attributeIds.map(String));
 
   for (const attributeId of usedAttributeIds) {
@@ -60,6 +97,55 @@ const validateUsedAttributes = async (productId, attributeIds) => {
   return true;
 };
 
+// اضافه کردن تنوع‌ها و قیمت تبدیل‌شده به محصولات
+const attachVariants = async (products, req) => {
+  if (!products.length) {
+    return products;
+  }
+
+  const productIds = products.map((product) => product._id);
+
+  const filter = {
+    productId: { $in: productIds },
+  };
+
+  if (req.role !== "admin" && req.role !== "superAdmin") {
+    filter.isActive = true;
+  }
+
+  const [variants, currency] = await Promise.all([
+    ProductVariant.find(filter).sort({ createdAt: -1 }),
+    getCurrency(req),
+  ]);
+
+  const variantsMap = new Map();
+
+  for (const variant of variants) {
+    const productId = String(variant.productId);
+
+    if (!variantsMap.has(productId)) {
+      variantsMap.set(productId, []);
+    }
+
+    variantsMap.get(productId).push({
+      ...variant.toObject(),
+      ...formatVariantPrice(variant.price, req.language, currency),
+    });
+  }
+
+  return products.map((product) => {
+    const productObject = product.toObject
+      ? product.toObject()
+      : product;
+
+    return {
+      ...productObject,
+      variants: variantsMap.get(String(product._id)) || [],
+    };
+  });
+};
+
+// دریافت همه محصولات
 export const getAll = catchAsync(async (req, res, next) => {
   const condition =
     req.role === "admin" || req.role === "superAdmin"
@@ -81,9 +167,12 @@ export const getAll = catchAsync(async (req, res, next) => {
 
   const result = await features.execute();
 
+  result.data = await attachVariants(result.data, req);
+
   return res.status(200).json(result);
 });
 
+// دریافت یک محصول
 export const getOne = catchAsync(async (req, res, next) => {
   const condition = {
     _id: req.params.id,
@@ -91,11 +180,13 @@ export const getOne = catchAsync(async (req, res, next) => {
       ? {}
       : { isPublished: true }),
   };
+
   const product = await Product.findOne(condition).populate([
     { path: "categoryIds" },
     { path: "brandId" },
     { path: "seoId" },
   ]);
+
   if (!product) {
     return next(
       new HandleERROR(
@@ -105,12 +196,15 @@ export const getOne = catchAsync(async (req, res, next) => {
     );
   }
 
+  const [formattedProduct] = await attachVariants([product], req);
+
   return res.status(200).json({
     success: true,
-    data: product,
+    data: formattedProduct,
   });
 });
 
+// ایجاد محصول
 export const create = catchAsync(async (req, res, next) => {
   const {
     ratingCount,
@@ -123,6 +217,7 @@ export const create = catchAsync(async (req, res, next) => {
 
   const isPublished = productData.isPublished ?? false;
   delete productData.isPublished;
+
   if (typeof isPublished !== "boolean") {
     return next(
       new HandleERROR(
@@ -136,7 +231,6 @@ export const create = catchAsync(async (req, res, next) => {
     );
   }
 
-  // اعتبارسنجی ویژگی‌های انتخاب‌شده
   const attributeIds = productData.attributeIds ?? [];
 
   const areAttributesValid =
@@ -172,8 +266,10 @@ export const create = catchAsync(async (req, res, next) => {
   });
 });
 
+// ویرایش محصول
 export const update = catchAsync(async (req, res, next) => {
   const product = await Product.findById(req.params.id);
+
   if (!product) {
     return next(
       new HandleERROR(
@@ -182,6 +278,7 @@ export const update = catchAsync(async (req, res, next) => {
       ),
     );
   }
+
   if (
     req.body.images !== undefined &&
     (!Array.isArray(req.body.images) ||
@@ -198,6 +295,7 @@ export const update = catchAsync(async (req, res, next) => {
       ),
     );
   }
+
   if (
     req.body.videos !== undefined &&
     (!Array.isArray(req.body.videos) ||
@@ -214,6 +312,7 @@ export const update = catchAsync(async (req, res, next) => {
       ),
     );
   }
+
   const {
     ratingCount,
     ratingAvg,
@@ -225,7 +324,6 @@ export const update = catchAsync(async (req, res, next) => {
     ...productData
   } = req.body;
 
-  // اعتبارسنجی ویژگی‌ها فقط در صورت ارسال attributeIds
   if (Object.hasOwn(productData, "attributeIds")) {
     const areAttributesValid =
       await validateActiveAttributes(productData.attributeIds);
@@ -243,7 +341,6 @@ export const update = catchAsync(async (req, res, next) => {
       );
     }
 
-    // جلوگیری از حذف ویژگی‌هایی که در تنوع‌های موجود محصول استفاده شده‌اند
     const areUsedAttributesValid = await validateUsedAttributes(
       product._id,
       productData.attributeIds,
@@ -271,6 +368,7 @@ export const update = catchAsync(async (req, res, next) => {
       runValidators: true,
     },
   );
+
   if (!newProduct) {
     return next(
       new HandleERROR(
@@ -279,23 +377,23 @@ export const update = catchAsync(async (req, res, next) => {
       ),
     );
   }
+
   if (req.body.images !== undefined) {
-    for (let img of product.images) {
-      const remove = !req.body.images.find((item) => item == img);
-      if (remove) {
-        if (fs.existsSync(`${__dirname}/public/${img}`)) {
-          fs.unlinkSync(`${__dirname}/public/${img}`);
-        }
+    for (const img of product.images) {
+      const remove = !req.body.images.includes(img);
+
+      if (remove && fs.existsSync(`${__dirname}/public/${img}`)) {
+        fs.unlinkSync(`${__dirname}/public/${img}`);
       }
     }
   }
+
   if (req.body.videos !== undefined) {
-    for (let video of product.videos) {
-      const remove = !req.body.videos.find((item) => item == video);
-      if (remove) {
-        if (fs.existsSync(`${__dirname}/public/${video}`)) {
-          fs.unlinkSync(`${__dirname}/public/${video}`);
-        }
+    for (const video of product.videos) {
+      const remove = !req.body.videos.includes(video);
+
+      if (remove && fs.existsSync(`${__dirname}/public/${video}`)) {
+        fs.unlinkSync(`${__dirname}/public/${video}`);
       }
     }
   }
@@ -311,8 +409,10 @@ export const update = catchAsync(async (req, res, next) => {
   });
 });
 
+// حذف محصول
 export const remove = catchAsync(async (req, res, next) => {
   const product = await Product.findById(req.params.id);
+
   if (!product) {
     return next(
       new HandleERROR(
@@ -321,6 +421,7 @@ export const remove = catchAsync(async (req, res, next) => {
       ),
     );
   }
+
   if (product.boughtCount > 0) {
     return next(
       new HandleERROR(
@@ -333,16 +434,19 @@ export const remove = catchAsync(async (req, res, next) => {
       ),
     );
   }
-  for (let img of product.images) {
+
+  for (const img of product.images) {
     if (fs.existsSync(`${__dirname}/public/${img}`)) {
       fs.unlinkSync(`${__dirname}/public/${img}`);
     }
   }
-  for (let video of product.videos) {
+
+  for (const video of product.videos) {
     if (fs.existsSync(`${__dirname}/public/${video}`)) {
       fs.unlinkSync(`${__dirname}/public/${video}`);
     }
   }
+
   await Product.findByIdAndDelete(product._id);
 
   return res.status(200).json({

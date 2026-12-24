@@ -3,6 +3,25 @@ import { catchAsync, HandleERROR } from "vanta-api";
 import Product from "../Product/productMd.js";
 import Attribute from "../Attribute/attributeMd.js";
 import ProductVariant from "./productVariantMd.js";
+import { getUsdRate } from "../Currency/currencyService.js";
+
+const formatVariantPrice = (price, language, currency = null) => {
+  if (language === "fa") {
+    return {
+      displayPrice: price / 10,
+      currency: "TOMAN",
+    };
+  }
+
+  if (!currency || !currency.rateToman) {
+    throw new HandleERROR("USD exchange rate is not available.", 503);
+  }
+
+  return {
+    displayPrice: Number((price / (currency.rateToman * 10)).toFixed(2)),
+    currency: "USD",
+  };
+};
 
 // بررسی معتبر بودن شناسه MongoDB
 const isValidId = (id) => {
@@ -200,53 +219,112 @@ const checkDuplicateCombination = async (
   return duplicate;
 };
 
+
 export const getAll = catchAsync(async (req, res, next) => {
   const { productId } = req.query;
+
   if (!isValidId(productId)) {
     return next(new HandleERROR("شناسه محصول معتبر نیست.", 400));
   }
+
   const product = await Product.findById(productId);
+
   if (!product) {
     return next(new HandleERROR("محصول موردنظر پیدا نشد.", 404));
   }
+
   const filter = { productId };
+
   if (req.role !== "admin" && req.role !== "superAdmin") {
     filter.isActive = true;
   }
+
   const variants = await ProductVariant.find(filter).sort({
     createdAt: -1,
   });
 
+  let currency = null;
+
+  if (req.language === "en") {
+    currency = await getUsdRate();
+
+    if (!currency || !currency.rateToman) {
+      return next(
+        new HandleERROR("USD exchange rate is not available.", 503),
+      );
+    }
+  }
+
+  const formattedVariants = variants.map((variant) => ({
+    ...variant.toObject(),
+    ...formatVariantPrice(variant.price, req.language, currency),
+  }));
+
   res.status(200).json({
     success: true,
     message: "تنوع‌های محصول با موفقیت دریافت شدند.",
-    data: variants,
+    data: formattedVariants,
   });
 });
 
+
 export const getOne = catchAsync(async (req, res, next) => {
   const { id } = req.params;
+
   if (!isValidId(id)) {
-    return next(new HandleERROR("شناسه تنوع محصول معتبر نیست.", 400));
+    return next(
+      new HandleERROR("شناسه تنوع محصول معتبر نیست.", 400),
+    );
   }
+
   const filter = { _id: id };
+
   if (req.role !== "admin" && req.role !== "superAdmin") {
     filter.isActive = true;
   }
+
   const variant = await ProductVariant.findOne(filter);
+
   if (!variant) {
-    return next(new HandleERROR("تنوع محصول پیدا نشد.", 404));
+    return next(
+      new HandleERROR("تنوع محصول پیدا نشد.", 404),
+    );
   }
+
+  let currency = null;
+
+  if (req.language === "en") {
+    currency = await getUsdRate();
+
+    if (!currency || !currency.rateToman) {
+      return next(
+        new HandleERROR("USD exchange rate is not available.", 503),
+      );
+    }
+  }
+
+  const formattedVariant = {
+    ...variant.toObject(),
+    ...formatVariantPrice(variant.price, req.language, currency),
+  };
 
   res.status(200).json({
     success: true,
     message: "تنوع محصول با موفقیت دریافت شد.",
-    data: variant,
+    data: formattedVariant,
   });
 });
 
 export const create = catchAsync(async (req, res, next) => {
-  const {productId, attributes = [], details = [], price, stock = 0, isMadeToOrder = false, isActive = true} = req.body;
+  const {
+    productId,
+    attributes = [],
+    details = [],
+    price,
+    stock = 0,
+    isMadeToOrder = false,
+    isActive = true,
+  } = req.body;
   if (!isValidId(productId)) {
     return next(new HandleERROR("شناسه محصول معتبر نیست.", 400));
   }
@@ -262,10 +340,7 @@ export const create = catchAsync(async (req, res, next) => {
   );
   if (validation !== true) return;
   if (isActive) {
-    const isDuplicate = await checkDuplicateCombination(
-      productId,
-      attributes,
-    );
+    const isDuplicate = await checkDuplicateCombination(productId, attributes);
     if (isDuplicate) {
       return next(
         new HandleERROR(
@@ -318,22 +393,19 @@ export const update = catchAsync(async (req, res, next) => {
     }
   }
   if (Object.keys(updates).length === 0) {
-  return next(
-    new HandleERROR(
-      "هیچ فیلد معتبری برای ویرایش ارسال نشده است.",
-      400,
-    ),
-  );
-}
+    return next(
+      new HandleERROR("هیچ فیلد معتبری برای ویرایش ارسال نشده است.", 400),
+    );
+  }
   const finalAttributes = Object.hasOwn(updates, "attributes")
-  ? updates.attributes
-  : variant.attributes;
+    ? updates.attributes
+    : variant.attributes;
   const finalDetails = Object.hasOwn(updates, "details")
-  ? updates.details
-  : variant.details;
+    ? updates.details
+    : variant.details;
   const finalIsActive = Object.hasOwn(updates, "isActive")
-  ? updates.isActive
-  : variant.isActive;
+    ? updates.isActive
+    : variant.isActive;
 
   const product = await Product.findById(variant.productId);
   if (!product) {
@@ -382,9 +454,7 @@ export const remove = catchAsync(async (req, res, next) => {
     return next(new HandleERROR("تنوع محصول پیدا نشد.", 404));
   }
   if (!variant.isActive) {
-    return next(
-      new HandleERROR("این تنوع محصول قبلاً غیرفعال شده است.", 400),
-    );
+    return next(new HandleERROR("این تنوع محصول قبلاً غیرفعال شده است.", 400));
   }
   variant.isActive = false;
   await variant.save();

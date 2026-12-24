@@ -30,6 +30,11 @@ import paymentRouter from "./Modules/Paymant/payment.js";
 import shippingRouter from "./Modules/Shipping/shipping.js";
 import conversationRouter from "./Modules/Conversation/conversation.js";
 import notificationRouter from "./Modules/Notification/notification.js";
+import contactRouter from "./Modules/Contact/contact.js";
+import faqRouter from "./Modules/Faq/faq.js";
+import returnRefundRouter from "./Modules/ReturnRefund/returnRefund.js";
+import currencyRouter from "./Modules/Currency/currency.js";
+import language from "./Middleware/language.js";
 
 const __filename = fileURLToPath(import.meta.url);
 export const __dirname = path.dirname(__filename);
@@ -39,6 +44,7 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use(morgan("dev"));
+app.use(language);
 
 app.use("/uploads", express.static(`${__dirname}/public`));
 
@@ -66,7 +72,12 @@ app.use("/api/orders", orderRouter);
 app.use("/api/payments", paymentRouter);
 app.use("/api/shippings", shippingRouter);
 app.use("/api/conversation", conversationRouter);
-app.use("/api/notifications",isLogin, notificationRouter);
+app.use("/api/notifications", isLogin, notificationRouter);
+app.use("/api/contact", contactRouter);
+app.use("/api/faq", faqRouter);
+app.use("/api/return-refund", returnRefundRouter);
+
+app.use("/api/currency", currencyRouter);
 
 app.use((req, res) => {
   return res.status(404).json({
